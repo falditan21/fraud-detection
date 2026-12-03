@@ -1,0 +1,12 @@
+# Kaggle data: too big for GitHub and not ours to re-share
+data/
+
+# Virtual environment: huge, can be rebuilt
+.venv/
+
+# Secret API keys (for the LLM part later)
+.env
+
+# Auto-generated clutter
+__pycache__/
+.ipynb_checkpoints/
