@@ -52,7 +52,7 @@ class Payment(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status":"ok", "clues": model.eature_name_}
+    return {"status": "ok", "clues": model.feature_name_}
 
 
 @app.post("/score")
