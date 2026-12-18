@@ -1,0 +1,18 @@
+# Checklist for the GitHub robot (a "workflow").
+# It wakes up on every push.
+# It rents a fresh Linux computer (the runner).
+# On it: get the files, set up Python, install libraries, run the tests.
+# All tests pass = green tick. Any test fails = red cross.
+
+name: tests
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest
