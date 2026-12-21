@@ -1,6 +1,8 @@
 # Card fraud detection
 
-Flags suspicious card payments, picks the flag line by cost, and shows which clues pushed a payment's score.
+![tests](https://github.com/falditan21/fraud-detection/actions/workflows/tests.yml/badge.svg)
+
+Flags suspicious card payments, picks the flag line by cost, shows which clues pushed a payment's score, and serves the model as a tested API (FastAPI + pytest + GitHub Actions).
 
 ## Data
 
@@ -48,15 +50,59 @@ LightGBM's built-in SHAP values (`pred_contrib=True`) split one payment's score 
 
 SHAP shows what the model relied on. It does not prove why a fraud happened.
 
+## Scoring service (FastAPI)
+
+`app.py` loads the saved model (`model.joblib`, made by `train.py`) once at start-up and answers one payment at a time.
+
+- `GET /health`: checks that the service is running and lists the 9 clues in the model's order.
+- `POST /score`: takes one payment as JSON and returns its fraud chance and a decision:
+
+| Fraud chance | Decision |
+|---|---|
+| below 0.03 | `approve` |
+| 0.03 to below 0.50 | `review` (a person checks it) |
+| 0.50 and above | `block` |
+
+`TransactionAmt`, `C1`, `C2` and `ProductCD` are required. The other 5 clues are optional, because they are often blank in real payments (for example, `D2` is blank in about half of the training payments).
+
+Example request:
+
+```json
+{"TransactionAmt": 100, "C1": 15, "C2": 15, "ProductCD": "C"}
+```
+
+Answer:
+
+```json
+{"chance": 0.3046, "decision": "review"}
+```
+
+A payment that leaves out a required clue gets a `422` error, not a crash.
+
+## Tests and CI
+
+`test_app.py` holds 5 tests (pytest + FastAPI `TestClient`):
+
+1. `/health` answers `ok`.
+2. A payment with only the 4 required clues gets a valid decision and a chance between 0 and 1.
+3. A payment without `TransactionAmt` gets `422`.
+4. A word the model never saw (`ProductCD` = `Z`) still gets a score.
+5. A risky payment (`C1` = 15, `C2` = 15, `ProductCD` = `C`) gets a higher chance than a safe one.
+
+GitHub Actions (`.github/workflows/tests.yml`) runs these tests on a fresh Linux computer after every push. The badge at the top shows the latest result.
+
 ## Limitations
 
 - About 19% of test payments are flagged, too many to check by hand.
 - The costs 100 and 5 are assumptions, so the best line would change with real costs.
 - Extra clues were compared using the test set, so 0.387 may be a little optimistic.
 - `C` and `D` columns are anonymised, so their real meaning is unknown.
+- The 0.03 line was chosen by cost; the 0.50 block line is a policy choice and has not been checked by cost yet.
+- The service accepts any word in the word boxes; a word the model never saw is treated like a blank.
 
 ## How to run
 
 1. `python -m pip install -r requirements.txt`
-2. Put `train_transaction.csv` in a folder named `data/`.
-3. `python -m jupyter lab`, then run the notebooks in `notebooks/` in number order.
+2. Run the tests (no data needed): `python -m pytest`
+3. Start the service: `python -m uvicorn app:app`, then open `http://127.0.0.1:8000/docs` to try `/score`.
+4. To retrain or rerun the notebooks: put `train_transaction.csv` in a folder named `data/`, then run `python train.py` or `python -m jupyter lab` and run the notebooks in `notebooks/` in number order.
