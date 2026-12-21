@@ -25,6 +25,31 @@ PR-AUC measures whether real frauds are ranked near the top (1 is perfect).
 | LightGBM, 5 clues | 0.279 |
 | LightGBM, 9 clues | 0.387 |
 
+## Checking on a validation slice
+
+The table above compared clues on the test set. I repeated the comparison on the validation slice (94,487 payments, 3,704 frauds), fitting on the earlier part only.
+
+| Clues | PR-AUC (validation) |
+|---|---|
+| 5 | 0.271 |
+| 7 (+ `card6`, `ProductCD`) | 0.413 |
+| 8 (+ `P_emaildomain`) | 0.438 |
+| 9 (+ `card4`) | 0.442 |
+
+`card6` and `ProductCD` give almost all of the gain. The gains from the other two are small. Validation and test scores cover different time periods, so compare rows within one table only.
+
+I also tried 4 model settings. PR-AUC ranged from 0.438 to 0.445. My rule was to switch only for a gain of at least 0.01, so the settings stayed the same.
+
+## If only a few payments can be reviewed
+
+Payments are ranked from riskiest to safest, and only the top share is reviewed (validation slice).
+
+| Reviewed | Payments | Frauds found | Share of all frauds (capture) | Share of reviewed that are fraud (precision) |
+|---|---|---|---|---|
+| Top 1% | 944 | 802 | 0.22 | 0.85 |
+| Top 2% | 1,889 | 1,274 | 0.34 | 0.67 |
+| Top 5% | 4,724 | 1,786 | 0.48 | 0.38 |
+
 ## Choosing the flag line by cost
 
 Assumed costs (made up for this project): a missed fraud costs **100**, a false alarm costs **5**.
@@ -63,6 +88,8 @@ SHAP shows what the model relied on. It does not prove why a fraud happened.
 | 0.03 to below 0.50 | `review` (a person checks it) |
 | 0.50 and above | `block` |
 
+The 0.03 line comes from the cost test. The 0.50 block line is a policy choice, because the cost of refusing a real customer is not in the cost model. On the validation slice, 0.50 blocks 1,332 payments (1.4%): 79% are real fraud and 274 are real customers (0.29% of all payments).
+
 `TransactionAmt`, `C1`, `C2` and `ProductCD` are required. The other 5 clues are optional, because they are often blank in real payments (for example, `D2` is blank in about half of the training payments).
 
 Example request:
@@ -95,9 +122,9 @@ GitHub Actions (`.github/workflows/tests.yml`) runs these tests on a fresh Linux
 
 - About 19% of test payments are flagged, too many to check by hand.
 - The costs 100 and 5 are assumptions, so the best line would change with real costs.
-- Extra clues were compared using the test set, so 0.387 may be a little optimistic.
+- Extra clues were first compared using the test set, so 0.387 may be a little optimistic.
 - `C` and `D` columns are anonymised, so their real meaning is unknown.
-- The 0.03 line was chosen by cost; the 0.50 block line is a policy choice and has not been checked by cost yet.
+- The 0.50 block line is not chosen by cost.
 - The service accepts any word in the word boxes; a word the model never saw is treated like a blank.
 
 ## How to run
