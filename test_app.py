@@ -1,26 +1,4 @@
-# TestClient = a pretend customer that sends requests straight into app, no uvicorn needed
-# from app import app = take the stall (app) from app.py; this also loads model.joblib once
-# client.get("/health") = send a GET request to the /health counter
-# status_code 200 = OK; response.json() = the reply as a dictionary
-
-#now its for post score
-# body = the 4 required boxes only; the 5 optional boxes are left out (they become blanks)
-# client.post("/score", json=body) = send the body to /score, like Execute on /docs
-# 200 = OK; decision must be one of the three answers; chance must be a probability (0 to 1)
-
-# test missing feature (422)
-# body without TransactionAmt = the form is incomplete, so the sender made a mistake
-# a 422 is the sender's-fault code; the service must NOT crash with a 500
-
-# test unseen result in feature (200)
-# ProductCD "Z" never appeared in training (the model knows C, H, R, S, W)
-# the form accepts any text, so this passes the form check; what does the service do next?
-
-# just check if the model is leaning to the right way
-# Two payments, same amount, different clues: the risky one has many linked cards (C1, C2 high) and ProductCD "C".
-# We pull out only the chance from each answer, then claim risky > safe.
-# We compare, not hard-code numbers, so retraining the model later won't break the test.
-
+"""Tests for the scoring service. No data files needed."""
 from fastapi.testclient import TestClient
 from app import app
 
@@ -44,11 +22,13 @@ def test_score_missing_amount():
     assert response.status_code == 422
 
 def test_score_unseen_word():
+    # A category never seen in training is treated as blank, not an error.
     body = {"TransactionAmt": 100, "C1": 1, "C2": 1, "ProductCD": "Z"}
     response = client.post("/score", json=body)
     assert response.status_code == 200
 
 def test_score_risky_higher():
+    # Compare two payments instead of hard-coding chances, so retraining is safe.
     risky = {"TransactionAmt": 100, "C1": 15, "C2": 15, "ProductCD": "C"}
     safe = {"TransactionAmt": 100, "C1": 1, "C2": 1, "ProductCD": "W"}
     risky_chance = client.post("/score", json=risky).json()["chance"]
