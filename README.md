@@ -2,7 +2,7 @@
 
 ![tests](https://github.com/falditan21/fraud-detection/actions/workflows/tests.yml/badge.svg)
 
-Flags suspicious card payments, picks the flag line by cost, shows which clues pushed a payment's score, and serves the model as a tested API (FastAPI + pytest + GitHub Actions).
+Flags suspicious card payments, picks the flag line by cost, shows which clues pushed a payment's score, serves the model as a tested API (FastAPI + pytest + GitHub Actions), and writes case notes for human reviewers with a local LLM.
 
 ## Data
 
@@ -106,6 +106,22 @@ Answer:
 
 A payment that leaves out a required clue gets a `422` error, not a crash.
 
+## Case notes for review payments (local LLM)
+
+`notes_30.py` writes a two-sentence note for the person who checks a `review` payment. The model and SHAP supply the facts (chance and the 3 biggest pushes), and Gemma 4, run locally with Ollama, only turns them into sentences. No account or API key is needed.
+
+Example note:
+
+> The fraud chance is 3.1%, and the system's decision is review. Clues pushed towards fraud include ProductCD = C, while clues pushed towards normal are C1 = 1 and card6 = debit.
+
+I tested it on 30 payments picked at random (seed 42) from the 21,588 test payments marked `review`:
+
+- **Hand check, first run:** 1 of 30 notes (3.3%) was wrong: it left out a clue (`D2` = blank). In all 30, the chance, decision and direction of each listed clue were right, and nothing was made up.
+- **Fix:** if a note is missing a clue name, the script replaces it with a plain note built by code.
+- **Second run:** 1 of 30 notes was replaced by that template.
+
+The automatic check only looks for clue names. It would not catch a wrong value, a clue on the wrong side or an added claim. 30 notes from one model and one prompt are a small sample.
+
 ## Tests and CI
 
 `test_app.py` holds 5 tests (pytest + FastAPI `TestClient`):
@@ -125,6 +141,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs these tests on a fresh Linux
 - Extra clues were first compared using the test set, so 0.387 may be a little optimistic.
 - `C` and `D` columns are anonymised, so their real meaning is unknown.
 - The 0.50 block line is not chosen by cost.
+- Case notes are made by a separate script, not by the `/score` service.
 - The service accepts any word in the word boxes; a word the model never saw is treated like a blank.
 
 ## How to run
@@ -133,3 +150,4 @@ GitHub Actions (`.github/workflows/tests.yml`) runs these tests on a fresh Linux
 2. Run the tests (no data needed): `python -m pytest`
 3. Start the service: `python -m uvicorn app:app`, then open `http://127.0.0.1:8000/docs` to try `/score`.
 4. To retrain or rerun the notebooks: put `train_transaction.csv` in a folder named `data/`, then run `python train.py` or `python -m jupyter lab` and run the notebooks in `notebooks/` in number order.
+5. To write case notes: install [Ollama](https://ollama.com), run `ollama pull gemma4:e4b`, then `python notes_30.py` (needs the data file).
