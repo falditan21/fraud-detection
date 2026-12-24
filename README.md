@@ -54,6 +54,17 @@ The deployed model uses 9 clues. `more_clues.py` adds more groups of columns, on
 
 Each row keeps the clues above it, so a group's gain depends on the order. The `C` and `D` columns are anonymised and I cannot check how they were calculated. The deployed service has not been changed.
 
+## Card-history clues (experiment)
+
+`card_memory.py` works out four facts from the earlier payments of the same card: how many there were, how many in the past hour, the usual amount, and the new amount compared with it. `try_memory.py` compares the model with and without them on the validation slice. "Same card" is a guess (`card1`, `card2`, `card3`, `card5` together), because the data is anonymised.
+
+| Clues | Without history | With history |
+|---|---|---|
+| 9 | 0.442 | 0.446 |
+| 51 | 0.588 | 0.591 |
+
+The bar was set before the run: a gain of at least 0.01. These clues did not reach it, so the service does not use them.
+
 ## If only a few payments can be reviewed
 
 Payments are ranked from riskiest to safest, and only the top share is reviewed (validation slice).
