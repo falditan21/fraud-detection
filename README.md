@@ -167,4 +167,4 @@ All 118,108 test payments were sent through the running `/score` service in time
 - Block decisions: 74% were fraud.
 - Review cases per day (40 full days): median 508, range 314 to 1,022.
 - Share of frauds caught by week ranged from 0.61 to 0.72, with no downward trend. The period is short and the last week is partial.
-- Latency (same payment, 100 requests, service and client on one laptop): median 6.9 ms, 95th percentile 12.6 ms. Network delay is not included.
+- Latency (same payment, 100 requests, service and client on one laptop), over three runs: median 4.2 to 6.9 ms, 95th percentile 4.7 to 12.6 ms. Network delay is not included.
