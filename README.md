@@ -40,6 +40,20 @@ The table above compared clues on the test set. I repeated the comparison on the
 
 I also tried 4 model settings. PR-AUC ranged from 0.438 to 0.445. My rule was to switch only for a gain of at least 0.01, so the settings stayed the same.
 
+## More clues (experiment)
+
+The deployed model uses 9 clues. `more_clues.py` adds more groups of columns, one group at a time, and scores each on the validation slice. The test set is not used.
+
+| Clues added | Total clues | PR-AUC (validation) |
+|---|---|---|
+| current model | 9 | 0.442 |
+| + card and address (`card1`, `card2`, `card3`, `card5`, `addr1`, `addr2`, `dist1`, `R_emaildomain`) | 17 | 0.492 |
+| + `C3` to `C14` | 29 | 0.556 |
+| + `D3` to `D15` | 42 | 0.570 |
+| + `M1` to `M9` | 51 | 0.588 |
+
+Each row keeps the clues above it, so a group's gain depends on the order. The `C` and `D` columns are anonymised and I cannot check how they were calculated. The deployed service has not been changed.
+
 ## If only a few payments can be reviewed
 
 Payments are ranked from riskiest to safest, and only the top share is reviewed (validation slice).
