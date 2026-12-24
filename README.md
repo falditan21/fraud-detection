@@ -151,3 +151,19 @@ GitHub Actions (`.github/workflows/tests.yml`) runs these tests on a fresh Linux
 3. Start the service: `python -m uvicorn app:app`, then open `http://127.0.0.1:8000/docs` to try `/score`.
 4. To retrain or rerun the notebooks: put `train_transaction.csv` in a folder named `data/`, then run `python train.py` or `python -m jupyter lab` and run the notebooks in `notebooks/` in number order.
 5. To write case notes: install [Ollama](https://ollama.com), run `ollama pull gemma4:e4b`, then `python notes_30.py` (needs the data file).
+
+## Replay and speed test
+
+All 118,108 test payments were sent through the running `/score` service in time order.
+
+| Decision | Genuine | Fraud |
+|---|---|---|
+| approve | 93,826 | 1,416 |
+| review | 19,883 | 1,705 |
+| block | 335 | 943 |
+
+- Same result as the offline test: 2,648 frauds caught (65%), 20,218 false alarms.
+- Block decisions: 74% were fraud.
+- Review cases per day (40 full days): median 508, range 314 to 1,022.
+- Share of frauds caught by week ranged from 0.61 to 0.72, with no downward trend. The period is short and the last week is partial.
+- Latency (same payment, 100 requests, service and client on one laptop): median 6.9 ms, 95th percentile 12.6 ms. Network delay is not included.
