@@ -153,6 +153,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs these tests on a fresh Linux
 5. To write case notes: install [Ollama](https://ollama.com), run `ollama pull gemma4:e4b`, then `python notes_30.py` (needs the data file).
 
 ## Replay and speed test
+Run with `python replay.py` while the service is running.
 
 All 118,108 test payments were sent through the running `/score` service in time order.
 
