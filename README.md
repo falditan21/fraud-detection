@@ -122,6 +122,36 @@ I tested it on 30 payments picked at random (seed 42) from the 21,588 test payme
 
 The automatic check only looks for clue names. It would not catch a wrong value, a clue on the wrong side or an added claim. 30 notes from one model and one prompt are a small sample.
 
+## Several time windows
+
+Each round retrains on the past and scores the next stretch (same clues, settings and 0.03 line). Run with `python windows.py`.
+
+| Learns from | Tested on | PR-AUC | Fraud rate | Frauds caught | Payments flagged |
+|---|---|---|---|---|---|
+| first 50% | 50–60% | 0.387 | 0.035 | 65% | 18% |
+| first 60% | 60–70% | 0.472 | 0.043 | 75% | 20% |
+| first 70% | 70–80% | 0.437 | 0.035 | 71% | 18% |
+| first 80% | 80–100% | 0.387 | 0.034 | 70% | 20% |
+
+PR-AUC ranges from 0.39 to 0.47 and stays about 11 to 12 times the fraud rate. The 60–70% and 70–80% windows overlap the validation slice (64–80%) used to check the clues and settings and to choose the 0.03 line, so they are not fully independent. The last row catches more than the 65% reported for the 0.03 line because it learns from more data.
+
+## Replay and speed test
+Run with `python replay.py` while the service is running.
+
+All 118,108 test payments were sent through the running `/score` service in time order.
+
+| Decision | Genuine | Fraud |
+|---|---|---|
+| approve | 93,826 | 1,416 |
+| review | 19,883 | 1,705 |
+| block | 335 | 943 |
+
+- Same result as the offline test: 2,648 frauds caught (65%), 20,218 false alarms.
+- Block decisions: 74% were fraud.
+- Review cases per day (40 full days): median 508, range 314 to 1,022.
+- Share of frauds caught by week ranged from 0.61 to 0.72, with no downward trend. The period is short and the last week is partial.
+- Latency (same payment, 100 requests, service and client on one laptop), over three runs: median 4.2 to 6.9 ms, 95th percentile 4.7 to 12.6 ms. Network delay is not included.
+
 ## Tests and CI
 
 `test_app.py` holds 5 tests (pytest + FastAPI `TestClient`):
@@ -151,20 +181,3 @@ GitHub Actions (`.github/workflows/tests.yml`) runs these tests on a fresh Linux
 3. Start the service: `python -m uvicorn app:app`, then open `http://127.0.0.1:8000/docs` to try `/score`.
 4. To retrain or rerun the notebooks: put `train_transaction.csv` in a folder named `data/`, then run `python train.py` or `python -m jupyter lab` and run the notebooks in `notebooks/` in number order.
 5. To write case notes: install [Ollama](https://ollama.com), run `ollama pull gemma4:e4b`, then `python notes_30.py` (needs the data file).
-
-## Replay and speed test
-Run with `python replay.py` while the service is running.
-
-All 118,108 test payments were sent through the running `/score` service in time order.
-
-| Decision | Genuine | Fraud |
-|---|---|---|
-| approve | 93,826 | 1,416 |
-| review | 19,883 | 1,705 |
-| block | 335 | 943 |
-
-- Same result as the offline test: 2,648 frauds caught (65%), 20,218 false alarms.
-- Block decisions: 74% were fraud.
-- Review cases per day (40 full days): median 508, range 314 to 1,022.
-- Share of frauds caught by week ranged from 0.61 to 0.72, with no downward trend. The period is short and the last week is partial.
-- Latency (same payment, 100 requests, service and client on one laptop), over three runs: median 4.2 to 6.9 ms, 95th percentile 4.7 to 12.6 ms. Network delay is not included.
