@@ -5,32 +5,40 @@
 import time
 
 import httpx
+import joblib
 import pandas as pd
 
 URL = "http://127.0.0.1:8000/score"
-CLUES = ["TransactionAmt", "C1", "C2", "D1", "D2", "card6", "ProductCD", "P_emaildomain", "card4"]
+CLUES = joblib.load("model.joblib").feature_name_
 
 df = pd.read_csv("data/train_transaction.csv", usecols=CLUES + ["TransactionDT", "isFraud"])
 df = df.sort_values("TransactionDT")
 test = df.iloc[int(len(df) * 0.8):]
 
-# The service expects missing values as null, not NaN
-payments = test[CLUES].astype(object).where(test[CLUES].notna(), None).to_dict(orient="records")
+
+def payments():
+    # One block of 1,000 at a time, so memory stays small with 390 clues.
+    for start in range(0, len(test), 1000):
+        block = test.iloc[start:start + 1000][CLUES]
+        # The service expects missing values as null, not NaN
+        yield from block.astype(object).where(block.notna(), None).to_dict(orient="records")
+
 
 client = httpx.Client(trust_env=False)
 
 # Latency: the same payment 100 times over one connection
+first = next(payments())
 times = []
 for _ in range(100):
     start = time.perf_counter()
-    client.post(URL, json=payments[0]).raise_for_status()
+    client.post(URL, json=first).raise_for_status()
     times.append((time.perf_counter() - start) * 1000)
 times.sort()
 print(f"latency ms: median {times[49]:.1f}, 95th percentile {times[94]:.1f}")
 
 # Replay every test payment in time order
 decisions = []
-for number, payment in enumerate(payments):
+for number, payment in enumerate(payments()):
     reply = client.post(URL, json=payment)
     reply.raise_for_status()
     decisions.append(reply.json()["decision"])

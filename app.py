@@ -2,9 +2,10 @@
 # Run with: python -m uvicorn app:app
 
 import joblib
-from fastapi import FastAPI
-from pydantic import BaseModel
+import numpy as np
 import pandas as pd
+from fastapi import FastAPI
+from pydantic import create_model
 
 app = FastAPI()
 model = joblib.load("model.joblib")
@@ -13,17 +14,21 @@ model = joblib.load("model.joblib")
 REVIEW_LINE = 0.03
 BLOCK_LINE = 0.50
 
-# Fields with a default of None are optional (often blank in real payments).
-class Payment(BaseModel):
-    TransactionAmt: float
-    C1: float
-    C2: float
-    D1: float | None = None
-    D2: float | None = None
-    card6: str | None = None
-    ProductCD: str
-    P_emaildomain: str | None = None
-    card4: str | None = None
+# The model knows its own clue names. These ones hold words; the rest hold numbers.
+WORDS = ["card6", "ProductCD", "P_emaildomain", "card4", "R_emaildomain"] + [f"M{n}" for n in range(1, 10)]
+NUMBERS = [name for name in model.feature_name_ if name not in WORDS]
+REQUIRED = ["TransactionAmt", "C1", "C2", "ProductCD"]
+
+# Build the request form from those names: 4 required fields, all others optional.
+fields = {}
+for name in model.feature_name_:
+    kind = str if name in WORDS else float
+    if name in REQUIRED:
+        fields[name] = (kind, ...)
+    else:
+        fields[name] = (kind | None, None)
+Payment = create_model("Payment", **fields)
+
 
 @app.get("/health")
 def health():
@@ -32,12 +37,11 @@ def health():
 
 @app.post("/score")
 def score(payment: Payment):
-    row = pd.DataFrame([payment.model_dump()])[model.feature_name_]
+    values = payment.model_dump()
     # A missing number must become NaN and words must be categories, as in training.
-    num_cols = ["TransactionAmt", "C1", "C2", "D1", "D2"]
-    word_cols = ["card6", "ProductCD", "P_emaildomain", "card4"]
-    row[num_cols] = row[num_cols].astype("float")
-    row[word_cols] = row[word_cols].astype("category")
+    numbers = pd.DataFrame(np.array([[values[n] for n in NUMBERS]], dtype="float"), columns=NUMBERS)
+    words = pd.DataFrame({n: pd.Categorical([values[n]]) for n in WORDS})
+    row = pd.concat([numbers, words], axis=1)[model.feature_name_]
     chance = float(model.predict_proba(row)[:, 1][0])
     if chance < REVIEW_LINE:
         decision = "approve"

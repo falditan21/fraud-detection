@@ -3,7 +3,7 @@
 
 import httpx
 import pandas as pd
-from app import model, REVIEW_LINE, BLOCK_LINE
+from app import model, REVIEW_LINE, BLOCK_LINE, WORDS
 
 df = pd.read_csv("data/train_transaction.csv")
 df = df.sort_values("TransactionDT")
@@ -11,10 +11,9 @@ df = df.sort_values("TransactionDT")
 test = df.iloc[int(len(df)*0.8):]
 
 rows = test[model.feature_name_].copy()
-num_cols = ["TransactionAmt", "C1", "C2", "D1", "D2"]
-word_cols = ["card6", "ProductCD", "P_emaildomain", "card4"]
+num_cols = [name for name in model.feature_name_ if name not in WORDS]
 rows[num_cols] = rows[num_cols].astype("float")
-rows[word_cols] = rows[word_cols].astype("category")
+rows[WORDS] = rows[WORDS].astype("category")
 chances = pd.Series(model.predict_proba(rows)[:, 1], index=rows.index)
 
 # Seed 42: the same 30 review payments every run.

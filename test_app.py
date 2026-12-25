@@ -8,6 +8,7 @@ def test_health():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+    assert len(response.json()["clues"]) == 390
 
 def test_score_required_only():
     body = {"TransactionAmt": 100, "C1": 1, "C2": 1, "ProductCD": "W"}
@@ -34,3 +35,10 @@ def test_score_risky_higher():
     risky_chance = client.post("/score", json=risky).json()["chance"]
     safe_chance = client.post("/score", json=safe).json()["chance"]
     assert risky_chance > safe_chance
+
+def test_score_optional_clue():
+    # Optional clues are accepted, both numbers and words.
+    body = {"TransactionAmt": 100, "C1": 1, "C2": 1, "ProductCD": "W",
+            "V1": 1, "M4": "M2", "R_emaildomain": "gmail.com"}
+    response = client.post("/score", json=body)
+    assert response.status_code == 200
