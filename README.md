@@ -11,8 +11,8 @@ Flags suspicious card payments, picks the flag line by cost, shows which clues p
 ## Method
 
 - **Time-based split:** the older 80% of payments (472,432) for training, the newest 20% (118,108) for testing. No shuffling, so the model never learns from the future.
-- **9 clues:** `TransactionAmt`, `C1`, `C2`, `D1`, `D2`, `card6`, `ProductCD`, `P_emaildomain`, `card4`.
-- **Model:** LightGBM (200 trees, learning rate 0.1, 31 leaves, seed 42).
+- **390 clues:** 51 columns from the payment file (amount, card, address, email, `C`, `D` and `M` columns) and the 339 `V` columns that the data provider (Vesta) engineered.
+- **Model:** LightGBM (500 trees, learning rate 0.05, 63 leaves, seed 42). Category lists are built from the older rows only.
 
 ## Results: ranking fraud (test set)
 
@@ -24,50 +24,39 @@ PR-AUC measures whether real frauds are ranked near the top (1 is perfect).
 | Logistic regression, 5 clues | 0.066 |
 | LightGBM, 5 clues | 0.279 |
 | LightGBM, 9 clues | 0.387 |
+| LightGBM, 51 clues | 0.477 |
+| **LightGBM, 390 clues, bigger settings (current model)** | **0.518** |
 
-## Checking on a validation slice
+The last three models were each scored on the test set, so 0.518 is the third of those looks. Each change was first accepted on the validation slice.
 
-The table above compared clues on the test set. I repeated the comparison on the validation slice (94,487 payments, 3,704 frauds), fitting on the earlier part only.
+## How the clues were chosen
+
+The validation slice is the latest 20% of the training data (94,487 payments, 3,704 frauds). Models here are fitted on the earlier part only. Validation and test cover different periods, so compare numbers within one table only.
 
 | Clues | PR-AUC (validation) |
 |---|---|
 | 5 | 0.271 |
 | 7 (+ `card6`, `ProductCD`) | 0.413 |
-| 8 (+ `P_emaildomain`) | 0.438 |
-| 9 (+ `card4`) | 0.442 |
+| 9 (+ `P_emaildomain`, `card4`) | 0.442 |
+| 17 (+ card and address) | 0.492 |
+| 29 (+ `C3` to `C14`) | 0.556 |
+| 42 (+ `D3` to `D15`) | 0.570 |
+| 51 (+ `M1` to `M9`) | 0.588 |
 
-`card6` and `ProductCD` give almost all of the gain. The gains from the other two are small. Validation and test scores cover different time periods, so compare rows within one table only.
+Each row keeps the clues above it, so a group's gain depends on the order (`more_clues.py`).
 
-I also tried 4 model settings. PR-AUC ranged from 0.438 to 0.445. My rule was to switch only for a gain of at least 0.01, so the settings stayed the same.
+Then the `V` columns and bigger settings were tried together. The bar, set before the run, was 0.608:
 
-## More clues (experiment)
-
-The deployed model uses 9 clues. `more_clues.py` adds more groups of columns, one group at a time, and scores each on the validation slice. The test set is not used.
-
-| Clues added | Total clues | PR-AUC (validation) |
+| Clues | 200 trees, 0.1, 31 leaves | 500 trees, 0.05, 63 leaves |
 |---|---|---|
-| current model | 9 | 0.442 |
-| + card and address (`card1`, `card2`, `card3`, `card5`, `addr1`, `addr2`, `dist1`, `R_emaildomain`) | 17 | 0.492 |
-| + `C3` to `C14` | 29 | 0.556 |
-| + `D3` to `D15` | 42 | 0.570 |
-| + `M1` to `M9` | 51 | 0.588 |
+| 51 | 0.588 | 0.613 |
+| 390 | 0.602 | **0.639** |
 
-Each row keeps the clues above it, so a group's gain depends on the order. The `C` and `D` columns are anonymised and I cannot check how they were calculated. The deployed service has not been changed.
-
-## Card-history clues (experiment)
-
-`card_memory.py` works out four facts from the earlier payments of the same card: how many there were, how many in the past hour, the usual amount, and the new amount compared with it. `try_memory.py` compares the model with and without them on the validation slice. "Same card" is a guess (`card1`, `card2`, `card3`, `card5` together), because the data is anonymised.
-
-| Clues | Without history | With history |
-|---|---|---|
-| 9 | 0.442 | 0.446 |
-| 51 | 0.588 | 0.591 |
-
-The bar was set before the run: a gain of at least 0.01. These clues did not reach it, so the service does not use them.
+**Card history (not used).** `card_memory.py` works out facts from the earlier payments of the same card, and `try_memory.py` compares the model with and without them. It moved 9 clues from 0.442 to 0.446 and 51 clues from 0.588 to 0.591, short of the 0.01 bar. "Same card" is a guess, because the data is anonymised.
 
 ## If only a few payments can be reviewed
 
-Payments are ranked from riskiest to safest, and only the top share is reviewed (validation slice).
+Payments are ranked from riskiest to safest, and only the top share is reviewed (validation slice, **earlier 9-clue model**).
 
 | Reviewed | Payments | Frauds found | Share of all frauds (capture) | Share of reviewed that are fraud (precision) |
 |---|---|---|---|---|
@@ -85,13 +74,14 @@ The line was chosen on a validation slice (the latest 20% of the training data),
 |---|---|
 | Flag nobody | 406,400 |
 | Flag everybody | 570,220 |
-| Flag at 0.03 | **242,690** (about 40% cheaper than flagging nobody) |
+| Flag at 0.03, 9-clue model | 242,690 |
+| Flag at 0.03, current model | **172,015** (about 58% cheaper than flagging nobody) |
 
-At 0.03 the model catches 2,648 frauds and misses 1,416 (recall 0.65), with 20,218 false alarms (precision 0.12).
+The current model catches 2,901 frauds and misses 1,163 (recall 0.71), with 11,143 false alarms (precision 0.21). It flags 11.9% of payments.
 
 ## Why did a payment get its score?
 
-LightGBM's built-in SHAP values (`pred_contrib=True`) split one payment's score into a push from each clue.
+LightGBM's built-in SHAP values (`pred_contrib=True`) split one payment's score into a push from each clue. These two examples come from the **earlier 9-clue model**.
 
 | Example (test set) | Fraud chance | Main pushes |
 |---|---|---|
@@ -104,7 +94,7 @@ SHAP shows what the model relied on. It does not prove why a fraud happened.
 
 `app.py` loads the saved model (`model.joblib`, made by `train.py`) once at start-up and answers one payment at a time.
 
-- `GET /health`: checks that the service is running and lists the 9 clues in the model's order.
+- `GET /health`: checks that the service is running and lists the 390 clues in the model's order.
 - `POST /score`: takes one payment as JSON and returns its fraud chance and a decision:
 
 | Fraud chance | Decision |
@@ -113,9 +103,9 @@ SHAP shows what the model relied on. It does not prove why a fraud happened.
 | 0.03 to below 0.50 | `review` (a person checks it) |
 | 0.50 and above | `block` |
 
-The 0.03 line comes from the cost test. The 0.50 block line is a policy choice, because the cost of refusing a real customer is not in the cost model. On the validation slice, 0.50 blocks 1,332 payments (1.4%): 79% are real fraud and 274 are real customers (0.29% of all payments).
+The 0.03 line comes from the cost test. The 0.50 block line is a policy choice, because the cost of refusing a real customer is not in the cost model. On the test set, 0.50 blocks 1,590 payments (1.3%): 82% are real fraud and 292 are real customers.
 
-`TransactionAmt`, `C1`, `C2` and `ProductCD` are required. The other 5 clues are optional, because they are often blank in real payments (for example, `D2` is blank in about half of the training payments).
+`TransactionAmt`, `C1`, `C2` and `ProductCD` are required. The other 386 clues are optional, and a missing one is treated as blank. The service builds its request form from the model's own list of clue names.
 
 Example request:
 
@@ -126,12 +116,14 @@ Example request:
 Answer:
 
 ```json
-{"chance": 0.3046, "decision": "review"}
+{"chance": 0.2102, "decision": "review"}
 ```
 
 A payment that leaves out a required clue gets a `422` error, not a crash.
 
 ## Case notes for review payments (local LLM)
+
+The results in this section come from the **earlier 9-clue model** and were not rerun with the current one.
 
 `notes_30.py` writes a two-sentence note for the person who checks a `review` payment. The model and SHAP supply the facts (chance and the 3 biggest pushes), and Gemma 4, run locally with Ollama, only turns them into sentences. No account or API key is needed.
 
@@ -149,7 +141,7 @@ The automatic check only looks for clue names. It would not catch a wrong value,
 
 ## Several time windows
 
-Each round retrains on the past and scores the next stretch (same clues, settings and 0.03 line). Run with `python windows.py`.
+These rounds use the **earlier 9-clue model**. Each round retrains on the past and scores the next stretch (same clues, settings and 0.03 line). Run with `python windows.py`.
 
 | Learns from | Tested on | PR-AUC | Fraud rate | Frauds caught | Payments flagged |
 |---|---|---|---|---|---|
@@ -163,41 +155,43 @@ PR-AUC ranges from 0.39 to 0.47 and stays about 11 to 12 times the fraud rate. T
 ## Replay and speed test
 Run with `python replay.py` while the service is running.
 
-All 118,108 test payments were sent through the running `/score` service in time order.
+All 118,108 test payments were sent through the running `/score` service in time order, with all 390 clues.
 
 | Decision | Genuine | Fraud |
 |---|---|---|
-| approve | 93,826 | 1,416 |
-| review | 19,883 | 1,705 |
-| block | 335 | 943 |
+| approve | 102,901 | 1,163 |
+| review | 10,851 | 1,603 |
+| block | 292 | 1,298 |
 
-- Same result as the offline test: 2,648 frauds caught (65%), 20,218 false alarms.
-- Block decisions: 74% were fraud.
-- Review cases per day (40 full days): median 508, range 314 to 1,022.
-- Share of frauds caught by week ranged from 0.61 to 0.72, with no downward trend. The period is short and the last week is partial.
-- Latency (same payment, 100 requests, service and client on one laptop), over three runs: median 4.2 to 6.9 ms, 95th percentile 4.7 to 12.6 ms. Network delay is not included.
+- Same result as the offline test: 2,901 frauds caught (71%), 11,143 false alarms.
+- Block decisions: 82% were fraud.
+- Review cases per day (40 full days): median 307, range 179 to 486. The 9-clue model gave a median of 508.
+- Share of frauds caught by week ranged from 0.64 to 0.75, with no downward trend. The period is short and the last week is partial.
+- Latency (same payment, 100 requests, service and client on one laptop), one run: median 23.2 ms, 95th percentile 25.0 ms. The 9-clue service had a median of 4.2 to 6.9 ms. Network delay is not included.
 
 ## Tests and CI
 
-`test_app.py` holds 5 tests (pytest + FastAPI `TestClient`):
+`test_app.py` holds 6 tests (pytest + FastAPI `TestClient`):
 
-1. `/health` answers `ok`.
+1. `/health` answers `ok` and lists 390 clues.
 2. A payment with only the 4 required clues gets a valid decision and a chance between 0 and 1.
 3. A payment without `TransactionAmt` gets `422`.
 4. A word the model never saw (`ProductCD` = `Z`) still gets a score.
 5. A risky payment (`C1` = 15, `C2` = 15, `ProductCD` = `C`) gets a higher chance than a safe one.
+6. A payment with some optional clues, numbers and words, is accepted.
 
 GitHub Actions (`.github/workflows/tests.yml`) runs these tests on a fresh Linux computer after every push. The badge at the top shows the latest result.
 
 ## Limitations
 
-- About 19% of test payments are flagged, too many to check by hand.
+- About 12% of test payments are flagged, still too many for a small review team.
 - The costs 100 and 5 are assumptions, so the best line would change with real costs.
-- Extra clues were first compared using the test set, so 0.387 may be a little optimistic.
-- `C` and `D` columns are anonymised, so their real meaning is unknown.
+- Three models were scored on the test set, and early clue choices used it too, so 0.518 may be a little optimistic.
+- The `C`, `D`, `M` and `V` columns are anonymised. A real system would have to compute them at the moment of payment, and this project cannot show how.
+- A request with only the 4 required clues is much less reliable: an ordinary-looking one (`C1` = 1, `C2` = 1, `ProductCD` = `W`, amount 100) scores 0.045 and goes to `review`. The test results assume all available clues are sent.
+- A misspelled clue name is ignored, and a word the model never saw is treated like a blank.
 - The 0.50 block line is not chosen by cost.
 - Case notes are made by a separate script, not by the `/score` service.
-- The service accepts any word in the word boxes; a word the model never saw is treated like a blank.
 
 ## How to run
 
